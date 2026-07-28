@@ -10,11 +10,16 @@ The AzDeck application source code is not published and is not part of this repo
 
 | Firmware | Board | Connection | Purpose |
 |---|---|---|---|
-| `esp32_mecanum_websocket` | ESP32 | WebSocket | Four mecanum motors, two servos, telemetry, and pin configuration |
-| `esp32_cam_websocket_test` | ESP32-CAM | WebSocket | Command, telemetry, and onboard flash LED test |
-| `esp8266_websocket_test` | ESP8266 | WebSocket | Simple command and telemetry test |
-| `esp32_ble_azdeck_test` | ESP32 | BLE | BLE command and telemetry notification test |
-| `esp32_classic_bt_test` | ESP32 | Bluetooth SPP | Classic Bluetooth text-packet test |
+| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Four mecanum motors, two servos, telemetry, and pin configuration |
+| [`esp32_cam_websocket_test`](./firmware/esp32_cam_websocket_test) | ESP32-CAM | WebSocket | Command, telemetry, and onboard flash LED test |
+| [`esp8266_websocket_test`](./firmware/esp8266_websocket_test) | ESP8266 | WebSocket | Simple command and telemetry test |
+| [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) | ESP32 | BLE | BLE command and telemetry notification test |
+| [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) | ESP32 | Bluetooth SPP | Classic Bluetooth text-packet test |
+
+Additional documentation:
+
+- [detailed English guide](./firmware/ARDUINO_ESP_GUIDE.md);
+- [detailed Russian guide](./firmware/ARDUINO_ESP_GUIDE.ru.md).
 
 ## Arduino IDE Setup
 
@@ -55,7 +60,7 @@ Board-specific wiring and upload instructions are provided in the README inside 
 
 ## BLE
 
-The `esp32_ble_azdeck_test` sketch advertises as `AzDeck BLE`.
+The [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) sketch advertises as `AzDeck BLE`.
 
 ```text
 Service: 6E400001-B5A3-F393-E0A9-E50E24DCCA9E
@@ -72,7 +77,7 @@ In the AzDeck profile:
 
 ## Classic Bluetooth / SPP
 
-The `esp32_classic_bt_test` sketch advertises as `AzDeck Classic`.
+The [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) sketch advertises as `AzDeck Classic`.
 
 Standard SPP UUID:
 
@@ -133,7 +138,7 @@ The test firmware sends status after connection, after receiving a command, and 
 
 ## Mecanum Firmware Settings
 
-The `esp32_mecanum_websocket` firmware supports these service messages:
+The [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) firmware supports these service messages:
 
 ```json
 {"type":"settings_get"}

@@ -10,11 +10,16 @@
 
 | Прошивка | Плата | Связь | Назначение |
 |---|---|---|---|
-| `esp32_mecanum_websocket` | ESP32 | WebSocket | Четыре mecanum-мотора, два сервопривода, телеметрия и настройка пинов |
-| `esp32_cam_websocket_test` | ESP32-CAM | WebSocket | Проверка команд, телеметрии и встроенной вспышки |
-| `esp8266_websocket_test` | ESP8266 | WebSocket | Простой тест команд и телеметрии |
-| `esp32_ble_azdeck_test` | ESP32 | BLE | Проверка BLE-команд и уведомлений с телеметрией |
-| `esp32_classic_bt_test` | ESP32 | Bluetooth SPP | Проверка Classic Bluetooth с текстовыми пакетами |
+| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Четыре mecanum-мотора, два сервопривода, телеметрия и настройка пинов |
+| [`esp32_cam_websocket_test`](./firmware/esp32_cam_websocket_test) | ESP32-CAM | WebSocket | Проверка команд, телеметрии и встроенной вспышки |
+| [`esp8266_websocket_test`](./firmware/esp8266_websocket_test) | ESP8266 | WebSocket | Простой тест команд и телеметрии |
+| [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) | ESP32 | BLE | Проверка BLE-команд и уведомлений с телеметрией |
+| [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) | ESP32 | Bluetooth SPP | Проверка Classic Bluetooth с текстовыми пакетами |
+
+Дополнительная документация:
+
+- [подробное руководство на русском](./firmware/ARDUINO_ESP_GUIDE.ru.md);
+- [подробное руководство на английском](./firmware/ARDUINO_ESP_GUIDE.md).
 
 ## Подготовка Arduino IDE
 
@@ -55,7 +60,7 @@ WebSocket:   ws://192.168.4.1:81
 
 ## BLE
 
-Скетч `esp32_ble_azdeck_test` объявляет устройство `AzDeck BLE`.
+Скетч [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) объявляет устройство `AzDeck BLE`.
 
 ```text
 Service: 6E400001-B5A3-F393-E0A9-E50E24DCCA9E
@@ -72,7 +77,7 @@ Notify:  6E400003-B5A3-F393-E0A9-E50E24DCCA9E
 
 ## Classic Bluetooth / SPP
 
-Скетч `esp32_classic_bt_test` объявляет устройство `AzDeck Classic`.
+Скетч [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) объявляет устройство `AzDeck Classic`.
 
 Стандартный SPP UUID:
 
@@ -133,7 +138,7 @@ THROTTLE:0.75 STEER:-0.25 GRIP:1
 
 ## Настройки mecanum-прошивки
 
-Прошивка `esp32_mecanum_websocket` поддерживает служебные сообщения:
+Прошивка [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) поддерживает служебные сообщения:
 
 ```json
 {"type":"settings_get"}
