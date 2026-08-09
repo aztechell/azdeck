@@ -4,13 +4,23 @@
 
 This repository contains a firmware guide for connecting ESP32 and ESP8266 boards to the AzDeck app.
 
-The AzDeck application source code is not published and is not part of this repository.
+The application source lives in the separate
+[`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code) repository.
+
+## Start Here
+
+1. Read the [protocol specification](./PROTOCOL.md) for transports, command
+   formats, telemetry, and the Mecanum Runtime extension.
+2. Upload the compact JSON reference
+   [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal).
+3. Move to a specialized example only after basic communication works.
 
 ## Choose a Firmware
 
 | Firmware | Board | Connection | Purpose |
 |---|---|---|---|
-| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Four mecanum motors, two servos, telemetry, and pin configuration |
+| [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal) | ESP32 | WebSocket | Minimal JSON example: controls, telemetry, ping/pong, and fail-safe |
+| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Full specialized example: four mecanum motors, two servos, and runtime settings |
 | [`esp32_cam_websocket_test`](./firmware/esp32_cam_websocket_test) | ESP32-CAM | WebSocket | Command, telemetry, and onboard flash LED test |
 | [`esp8266_websocket_test`](./firmware/esp8266_websocket_test) | ESP8266 | WebSocket | Simple command and telemetry test |
 | [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) | ESP32 | BLE | BLE command and telemetry notification test |
@@ -18,6 +28,8 @@ The AzDeck application source code is not published and is not part of this repo
 
 Additional documentation:
 
+- [complete protocol specification](./PROTOCOL.md);
+- [спецификация протокола на русском](./PROTOCOL.ru.md);
 - [detailed English guide](./firmware/ARDUINO_ESP_GUIDE.md);
 - [detailed Russian guide](./firmware/ARDUINO_ESP_GUIDE.ru.md).
 
@@ -39,7 +51,7 @@ Additional documentation:
 
 ## WebSocket
 
-The `esp32_mecanum_websocket`, `esp32_cam_websocket_test`, and `esp8266_websocket_test` firmware uses these defaults:
+The WebSocket firmware uses these defaults:
 
 ```text
 Wi-Fi:       AzDeck-Test
@@ -95,67 +107,24 @@ Connection procedure:
 
 The SPP firmware sends newline-delimited UTF-8 packets.
 
-## Control Channels
+## Protocol in One Minute
 
-The channel name in the AzDeck profile must match the key handled by the firmware:
-
-```text
-AzDeck channel name = firmware key
-```
-
-For example, the `THROTTLE`, `STEER`, and `GRIP` channels can be sent as Plain Text:
-
-```text
-THROTTLE:0.75 STEER:-0.25 GRIP:1
-```
-
-or JSON:
+The profile `outputKey` must match the key handled by firmware. Use JSON for new
+projects:
 
 ```json
 {"THROTTLE":0.75,"STEER":-0.25,"GRIP":1}
 ```
 
-The WebSocket test firmware supports:
-
-| Channel | Range | Purpose |
-|---|---:|---|
-| `THROTTLE` | `-1.0 … 1.0` | forward and reverse movement |
-| `STEER` | `-1.0 … 1.0` | steering |
-| `LIMIT` | `0 … 255` | output limit |
-| `GRIP` | `0` or `1` | test digital output |
-
-Custom firmware can use any channel names as long as they match the profile configuration.
-
-## Telemetry
-
-The controller can send JSON telemetry back to AzDeck:
+The controller can return telemetry as a separate message:
 
 ```json
 {"type":"telemetry","battery":87,"speed":42}
 ```
 
-The test firmware sends status after connection, after receiving a command, and periodically while running.
-
-## Mecanum Firmware Settings
-
-The [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) firmware supports these service messages:
-
-```json
-{"type":"settings_get"}
-{"type":"settings_patch","settings":{}}
-{"type":"pins_apply","motors":{},"servos":{}}
-{"type":"action","name":"test_all_motors"}
-{"type":"action","name":"test_motor","target":"front_left"}
-{"type":"action","name":"reset_defaults"}
-```
-
-Controller responses:
-
-- `settings_state` — current settings state;
-- `action_result` — action result;
-- `telemetry` — telemetry data.
-
-The firmware stores settings with `Preferences`, validates GPIO assignments, and rejects duplicate pins.
+AzDeck sends WebSocket commands as binary frames. See the
+[protocol specification](./PROTOCOL.md) for framing, timing, Plain Text,
+ping/pong, and the complete mecanum settings schema.
 
 ## Safety
 

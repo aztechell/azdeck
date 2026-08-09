@@ -4,13 +4,23 @@
 
 В этом репозитории опубликовано руководство по прошивкам для подключения плат ESP32 и ESP8266 к приложению AzDeck.
 
-Исходный код приложения AzDeck не публикуется и в состав этого репозитория не входит.
+Исходный код приложения находится в отдельном репозитории
+[`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code).
+
+## С чего начать
+
+1. Прочитайте [спецификацию протокола](./PROTOCOL.ru.md): там описаны
+   транспорты, форматы команд, телеметрия и расширение Mecanum Runtime.
+2. Загрузите короткий JSON-пример
+   [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal).
+3. Переходите к специализированным примерам только после проверки связи.
 
 ## Выбор прошивки
 
 | Прошивка | Плата | Связь | Назначение |
 |---|---|---|---|
-| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Четыре mecanum-мотора, два сервопривода, телеметрия и настройка пинов |
+| [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal) | ESP32 | WebSocket | Минимальный JSON-пример: команды, telemetry, ping/pong и fail-safe |
+| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Полный специализированный пример: четыре mecanum-мотора, два сервопривода и runtime-настройки |
 | [`esp32_cam_websocket_test`](./firmware/esp32_cam_websocket_test) | ESP32-CAM | WebSocket | Проверка команд, телеметрии и встроенной вспышки |
 | [`esp8266_websocket_test`](./firmware/esp8266_websocket_test) | ESP8266 | WebSocket | Простой тест команд и телеметрии |
 | [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) | ESP32 | BLE | Проверка BLE-команд и уведомлений с телеметрией |
@@ -18,6 +28,8 @@
 
 Дополнительная документация:
 
+- [точная спецификация протокола на русском](./PROTOCOL.ru.md);
+- [protocol specification in English](./PROTOCOL.md);
 - [подробное руководство на русском](./firmware/ARDUINO_ESP_GUIDE.ru.md);
 - [подробное руководство на английском](./firmware/ARDUINO_ESP_GUIDE.md).
 
@@ -39,7 +51,7 @@
 
 ## WebSocket
 
-Прошивки `esp32_mecanum_websocket`, `esp32_cam_websocket_test` и `esp8266_websocket_test` по умолчанию создают точку доступа:
+WebSocket-прошивки по умолчанию создают точку доступа:
 
 ```text
 Wi-Fi:       AzDeck-Test
@@ -95,67 +107,24 @@ Notify:  6E400003-B5A3-F393-E0A9-E50E24DCCA9E
 
 SPP-прошивка передаёт пакеты UTF-8, разделённые переводом строки.
 
-## Каналы управления
+## Кратко о протоколе
 
-Название канала в профиле AzDeck должно совпадать с ключом, который обрабатывает прошивка:
-
-```text
-название канала в AzDeck = ключ в прошивке
-```
-
-Например, каналы `THROTTLE`, `STEER` и `GRIP` можно передавать в формате Plain Text:
-
-```text
-THROTTLE:0.75 STEER:-0.25 GRIP:1
-```
-
-или JSON:
+Название `outputKey` в профиле должно совпадать с ключом в прошивке. Для новых
+проектов используйте JSON:
 
 ```json
 {"THROTTLE":0.75,"STEER":-0.25,"GRIP":1}
 ```
 
-Тестовые WebSocket-прошивки поддерживают:
-
-| Канал | Диапазон | Назначение |
-|---|---:|---|
-| `THROTTLE` | `-1.0 … 1.0` | движение вперёд и назад |
-| `STEER` | `-1.0 … 1.0` | поворот |
-| `LIMIT` | `0 … 255` | ограничение выходного значения |
-| `GRIP` | `0` или `1` | тестовый дискретный выход |
-
-В собственной прошивке можно использовать любые названия каналов при условии, что они совпадают с настройками профиля.
-
-## Телеметрия
-
-Контроллер может отправлять телеметрию обратно в AzDeck в формате JSON:
+Контроллер может вернуть telemetry отдельным сообщением:
 
 ```json
 {"type":"telemetry","battery":87,"speed":42}
 ```
 
-Тестовые прошивки отправляют состояние после подключения, после получения команды и периодически во время работы.
-
-## Настройки mecanum-прошивки
-
-Прошивка [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) поддерживает служебные сообщения:
-
-```json
-{"type":"settings_get"}
-{"type":"settings_patch","settings":{}}
-{"type":"pins_apply","motors":{},"servos":{}}
-{"type":"action","name":"test_all_motors"}
-{"type":"action","name":"test_motor","target":"front_left"}
-{"type":"action","name":"reset_defaults"}
-```
-
-Ответы контроллера:
-
-- `settings_state` — текущее состояние настроек;
-- `action_result` — результат выполнения действия;
-- `telemetry` — данные телеметрии.
-
-Прошивка сохраняет настройки через `Preferences`, проверяет допустимость GPIO и запрещает дублирование пинов.
+WebSocket-команды AzDeck приходят как binary frames. Полные правила framing,
+тайминги, Plain Text, ping/pong и схемы настроек mecanum находятся в
+[спецификации протокола](./PROTOCOL.ru.md).
 
 ## Безопасность
 
