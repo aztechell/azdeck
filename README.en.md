@@ -8,7 +8,7 @@ Android app (JSON over WebSocket, BLE, Classic Bluetooth SPP, and Pybricks).
 
 Related repositories:
 
-- App source: [`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code)
+- App: [AzDeck on Google Play](https://play.google.com/store/apps/details?id=com.aztechell.azdeck)
 - Arduino library: [`azdeck-lib`](https://github.com/aztechell/azdeck-lib)
 - Pybricks library: [`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks)
 

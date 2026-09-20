@@ -8,7 +8,7 @@
 
 Связанные репозитории:
 
-- Исходники приложения: [`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code)
+- Приложение: [AzDeck в Google Play](https://play.google.com/store/apps/details?id=com.aztechell.azdeck)
 - Библиотека Arduino: [`azdeck-lib`](https://github.com/aztechell/azdeck-lib)
 - Библиотека Pybricks: [`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks)
 
