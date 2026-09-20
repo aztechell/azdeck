@@ -21,7 +21,6 @@ Default network:
 AzDeck app settings:
 - Transport: `WebSocket`
 - URL: `ws://192.168.4.1:81`
-- Serializer: `Plain Text`
 
 Supported incoming keys:
 - `THROTTLE` from `-1.0` to `1.0`
@@ -29,9 +28,12 @@ Supported incoming keys:
 - `LIMIT` from `0` to `255`
 - `GRIP` as `0` or `1`
 
+The app sends JSON. The sketch also accepts `KEY:value` lines for Serial-style
+debugging (not an AzDeck profile option).
+
 Examples the sketch accepts:
-- `THROTTLE:0.75 STEER:-0.25 LIMIT:180 GRIP:1`
 - `{"THROTTLE":0.75,"STEER":-0.25,"LIMIT":180,"GRIP":1}`
+- `THROTTLE:0.75 STEER:-0.25 LIMIT:180 GRIP:1` (debug convenience)
 
 What it sends back:
 - immediate status on connect

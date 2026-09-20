@@ -27,23 +27,27 @@ Install only the libraries required by the sketch you choose.
 | [`esp8266_websocket_test`](./esp8266_websocket_test) | Lightweight ESP8266 command/telemetry testing |
 | [`esp32_ble_azdeck_test`](./esp32_ble_azdeck_test) | BLE Write + Notify testing from Android |
 | [`esp32_classic_bt_test`](./esp32_classic_bt_test) | Bluetooth SPP line-oriented testing |
-| [`esp32_mecanum_websocket`](./esp32_mecanum_websocket) | Complete mecanum hardware and Runtime Settings implementation |
+| [`esp32_mecanum_websocket`](./esp32_mecanum_websocket) | Complete mecanum hardware plus firmware-hosted `/settings` page |
 
 The mecanum sketch is a specialized full application, not a minimal protocol
-example.
+example. For LEGO Pybricks hubs see
+[`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks). Prefer
+[`azdeck-lib`](https://github.com/aztechell/azdeck-lib) when you want a small
+Arduino API.
 
 ## Define the channel contract first
 
 Before writing hardware code, make a small table:
 
-| App control | `outputKey` | Value/range | Firmware action |
+| App control | Channel name | Value/range | Firmware action |
 |---|---|---|---|
-| Left joystick Y | `THROTTLE` | `-1.0..1.0` | Forward/reverse request |
-| Left joystick X | `STEER` | `-1.0..1.0` | Steering request |
-| Button | `GRIP` | `0` or `1` | Open/close gripper |
+| Left joystick Y | `y1` | `-1.0..1.0` | Forward/reverse request |
+| Left joystick X | `x1` | `-1.0..1.0` | Steering request |
+| Button | `b1` | `0` or `1` | Open/close gripper |
 
-The profile `outputKey` and firmware key must match. These names are your robot
-interface; they are not imposed by AzDeck.
+The profile channel name and firmware key must match. These names are your robot
+interface; they are not imposed by AzDeck. Default short names in new layouts
+include `b1`, `x1`/`y1`, `u1`/`r1`/`d1`/`l1`, and `sp1`.
 
 ## Recommended sketch structure
 
@@ -62,16 +66,17 @@ network callback. A callback should finish quickly.
 
 1. Flash `esp32_websocket_minimal` unchanged and verify packets in Serial
    Monitor.
-2. Create matching `THROTTLE`, `STEER`, and `GRIP` output keys in AzDeck.
+2. Create matching `x1`, `y1`, and `b1` (or your own) channel names in AzDeck.
 3. Replace the comment in `applyOutputs()` with your motor-driver functions.
 4. Clamp every incoming value again in firmware.
 5. Set all outputs to a safe state in `safeStop()`.
 6. Test timeout and disconnect behavior before powering the drivetrain.
 7. Add only the telemetry fields needed for diagnosis.
 
-The minimal sketch intentionally does not implement Mecanum Runtime Settings.
-Use the extension schemas in the protocol and the full mecanum sketch only when
-the app's Robot Settings panel is required.
+The minimal sketch intentionally does not implement a settings page. When the
+app Settings button should light up, serve `HEAD`/`GET /settings` with
+`X-AzDeck-Settings: 1` (see the protocol and the mecanum example, or
+`azdeck-lib` `settings()`).
 
 ## Hardware patterns
 
@@ -118,12 +123,14 @@ usable.
 - Handling only `WStype_TEXT` although AzDeck sends binary WebSocket frames
 - Reading a payload as a zero-terminated C string instead of using its length
 - Assuming a control packet contains only the field that just changed
-- Treating TCP reads as reliable message boundaries
 - Omitting LF framing on SPP responses
 - Sending BLE notifications larger or faster than the link can sustain
 - Blocking the socket loop while moving a motor or servo
 - Continuing the previous motor command after communication is lost
-- Renaming fixed Mecanum Runtime `type` or action values
+- Expecting the app to speak PlainText or TCP/UDP (current AzDeck is JSON-only
+  over WebSocket, BLE, SPP, or Pybricks)
+- Forgetting `X-AzDeck-Settings: 1` on `HEAD`/`GET /settings` when a web
+  settings page is required
 
 ## Safety
 

@@ -1,6 +1,7 @@
 #include <ArduinoJson.h>
 #include <ESP32Servo.h>
 #include <Preferences.h>
+#include <WebServer.h>
 #include <WebSocketsServer.h>
 #include <WiFi.h>
 
@@ -8,6 +9,7 @@ namespace {
 const char kApSsid[] = "AzDeck-Test";
 const char kApPassword[] = "azdeck123";
 const uint16_t kWebSocketPort = 81;
+const uint16_t kHttpPort = 80;
 const unsigned long kTelemetryIntervalMs = 250;
 const unsigned long kCommandTimeoutMs = 350;
 const unsigned long kMotorTestForwardMs = 250;
@@ -20,6 +22,7 @@ const int kAllowedPins[] = {4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 3
 const uint8_t kDiagnosticPhaseForward = 1;
 const uint8_t kDiagnosticPhasePause = 2;
 const uint8_t kDiagnosticPhaseReverse = 3;
+const uint8_t kHttpDiagnosticClientId = 255;
 }
 
 struct MotorConfig {
@@ -88,6 +91,7 @@ struct MotorDiagnosticState {
 };
 
 WebSocketsServer webSocket(kWebSocketPort);
+WebServer httpServer(kHttpPort);
 Preferences preferences;
 RuntimeSettings settings;
 DriveState driveState;
@@ -474,6 +478,7 @@ String buildTelemetryJson() {
 }
 
 void sendText(uint8_t clientId, String text) {
+  if (clientId == kHttpDiagnosticClientId) return;
   webSocket.sendTXT(clientId, text);
 }
 
@@ -1014,6 +1019,274 @@ void handleWebSocketEvent(uint8_t clientId, WStype_t type, uint8_t* payload, siz
   }
 }
 
+void addSettingsHttpHeaders() {
+  httpServer.sendHeader("X-AzDeck-Settings", "1");
+  httpServer.sendHeader("Cache-Control", "no-store");
+  httpServer.sendHeader("Access-Control-Allow-Origin", "*");
+}
+
+void handleSettingsHead() {
+  addSettingsHttpHeaders();
+  httpServer.send(200, "text/html; charset=utf-8", "");
+}
+
+// Compact settings page for Custom Tabs. Loads/saves via /api/*.
+static const char kSettingsHtml[] PROGMEM = R"HTML(<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AzDeck Settings</title>
+<style>
+body{font:14px/1.35 system-ui,sans-serif;margin:12px;background:#111;color:#eee}
+h1{font-size:1.2rem;margin:0 0 12px}
+h2{font-size:1rem;margin:18px 0 8px;color:#9cf}
+label{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:6px 0}
+input,select,button{font:inherit}
+input[type=number]{width:5.5rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button{padding:8px 12px;border-radius:8px;border:0;background:#2a6;color:#fff}
+button.secondary{background:#345}
+button.danger{background:#a33}
+#status{min-height:1.2em;color:#9c9;margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+@media(max-width:520px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<h1>AzDeck Mecanum</h1>
+<p id="status">Loading…</p>
+<form id="drive">
+<h2>Drive</h2>
+<label>Motors enabled <input type="checkbox" id="motorsEnabled"></label>
+<label>Max speed <input type="number" id="maxSpeed" min="0" max="100"></label>
+<label>Max yaw <input type="number" id="maxYaw" min="0" max="100"></label>
+<label>Deadzone <input type="number" id="deadzone" min="0" max="40"></label>
+<label>Expo <input type="number" id="expo" min="0" max="100"></label>
+<label>Min PWM <input type="number" id="minPwm" min="0" max="100"></label>
+<label>Mix mode
+<select id="mixMode"><option value="standard">standard</option><option value="alt_4_axis">alt_4_axis</option></select>
+</label>
+<label>Invert X <input type="checkbox" id="invertX"></label>
+<label>Invert Y <input type="checkbox" id="invertY"></label>
+<label>Invert R <input type="checkbox" id="invertR"></label>
+<div class="row"><button type="submit">Save drive</button></div>
+</form>
+<form id="pins">
+<h2>Pins</h2>
+<div class="grid">
+<label>FL A <input type="number" id="flA"></label><label>FL B <input type="number" id="flB"></label>
+<label>FR A <input type="number" id="frA"></label><label>FR B <input type="number" id="frB"></label>
+<label>RL A <input type="number" id="rlA"></label><label>RL B <input type="number" id="rlB"></label>
+<label>RR A <input type="number" id="rrA"></label><label>RR B <input type="number" id="rrB"></label>
+<label>Servo1 <input type="number" id="s1Pin"></label><label>Servo2 <input type="number" id="s2Pin"></label>
+</div>
+<label>FL reverse <input type="checkbox" id="flRev"></label>
+<label>FR reverse <input type="checkbox" id="frRev"></label>
+<label>RL reverse <input type="checkbox" id="rlRev"></label>
+<label>RR reverse <input type="checkbox" id="rrRev"></label>
+<div class="row"><button type="submit">Apply pins</button></div>
+</form>
+<form id="servos">
+<h2>Servos</h2>
+<div class="grid">
+<label>S1 reverse <input type="checkbox" id="s1Rev"></label><label>S2 reverse <input type="checkbox" id="s2Rev"></label>
+<label>S1 min <input type="number" id="s1Min" min="0" max="180"></label><label>S1 max <input type="number" id="s1Max" min="0" max="180"></label>
+<label>S1 home <input type="number" id="s1Home" min="0" max="180"></label><label>S1 step <input type="number" id="s1Step" min="1" max="30"></label>
+<label>S2 min <input type="number" id="s2Min" min="0" max="180"></label><label>S2 max <input type="number" id="s2Max" min="0" max="180"></label>
+<label>S2 home <input type="number" id="s2Home" min="0" max="180"></label><label>S2 step <input type="number" id="s2Step" min="1" max="30"></label>
+</div>
+<div class="row"><button type="submit">Save servos</button></div>
+</form>
+<h2>Actions</h2>
+<div class="row">
+<button type="button" class="secondary" id="testAll">Test all motors</button>
+<button type="button" class="secondary" id="testFl">Test FL</button>
+<button type="button" class="danger" id="reset">Reset defaults</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const status=m=>{ $('status').textContent=m; };
+async function load(){
+  const r=await fetch('/api/settings');
+  const j=await r.json();
+  const s=j.settings||j;
+  $('motorsEnabled').checked=!!s.motorsEnabled;
+  ['maxSpeed','maxYaw','deadzone','expo','minPwm'].forEach(k=>$(k).value=s[k]);
+  $('mixMode').value=s.mixMode||'standard';
+  $('invertX').checked=!!s.invertX; $('invertY').checked=!!s.invertY; $('invertR').checked=!!s.invertR;
+  const m=s.motors||{};
+  const setM=(id,mot,key)=>{ $(id).value=mot[key]; };
+  setM('flA',m.frontLeft||{},'pinA'); setM('flB',m.frontLeft||{},'pinB'); $('flRev').checked=!!(m.frontLeft&&m.frontLeft.reversed);
+  setM('frA',m.frontRight||{},'pinA'); setM('frB',m.frontRight||{},'pinB'); $('frRev').checked=!!(m.frontRight&&m.frontRight.reversed);
+  setM('rlA',m.rearLeft||{},'pinA'); setM('rlB',m.rearLeft||{},'pinB'); $('rlRev').checked=!!(m.rearLeft&&m.rearLeft.reversed);
+  setM('rrA',m.rearRight||{},'pinA'); setM('rrB',m.rearRight||{},'pinB'); $('rrRev').checked=!!(m.rearRight&&m.rearRight.reversed);
+  const sv=s.servos||{};
+  $('s1Pin').value=(sv.servo1||{}).pin; $('s2Pin').value=(sv.servo2||{}).pin;
+  $('s1Rev').checked=!!(sv.servo1&&sv.servo1.reverse); $('s2Rev').checked=!!(sv.servo2&&sv.servo2.reverse);
+  $('s1Min').value=(sv.servo1||{}).minAngle; $('s1Max').value=(sv.servo1||{}).maxAngle;
+  $('s1Home').value=(sv.servo1||{}).homeAngle; $('s1Step').value=(sv.servo1||{}).stepDegrees;
+  $('s2Min').value=(sv.servo2||{}).minAngle; $('s2Max').value=(sv.servo2||{}).maxAngle;
+  $('s2Home').value=(sv.servo2||{}).homeAngle; $('s2Step').value=(sv.servo2||{}).stepDegrees;
+  status('Ready');
+}
+async function post(url,body){
+  status('Saving…');
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const t=await r.text();
+  if(!r.ok){ status(t||('HTTP '+r.status)); return; }
+  status('Saved');
+  await load();
+}
+$('drive').onsubmit=e=>{
+  e.preventDefault();
+  post('/api/settings',{
+    motorsEnabled:$('motorsEnabled').checked,
+    maxSpeed:+$('maxSpeed').value, maxYaw:+$('maxYaw').value,
+    deadzone:+$('deadzone').value, expo:+$('expo').value, minPwm:+$('minPwm').value,
+    mixMode:$('mixMode').value,
+    invertX:$('invertX').checked, invertY:$('invertY').checked, invertR:$('invertR').checked,
+    motors:{
+      frontLeft:{reversed:$('flRev').checked},
+      frontRight:{reversed:$('frRev').checked},
+      rearLeft:{reversed:$('rlRev').checked},
+      rearRight:{reversed:$('rrRev').checked}
+    }
+  });
+};
+$('pins').onsubmit=e=>{
+  e.preventDefault();
+  post('/api/pins',{motors:{
+    frontLeft:{pinA:+$('flA').value,pinB:+$('flB').value},
+    frontRight:{pinA:+$('frA').value,pinB:+$('frB').value},
+    rearLeft:{pinA:+$('rlA').value,pinB:+$('rlB').value},
+    rearRight:{pinA:+$('rrA').value,pinB:+$('rrB').value}
+  },servos:{servo1:{pin:+$('s1Pin').value},servo2:{pin:+$('s2Pin').value}}});
+};
+$('servos').onsubmit=e=>{
+  e.preventDefault();
+  post('/api/settings',{servos:{
+    servo1:{reverse:$('s1Rev').checked,minAngle:+$('s1Min').value,maxAngle:+$('s1Max').value,homeAngle:+$('s1Home').value,stepDegrees:+$('s1Step').value},
+    servo2:{reverse:$('s2Rev').checked,minAngle:+$('s2Min').value,maxAngle:+$('s2Max').value,homeAngle:+$('s2Home').value,stepDegrees:+$('s2Step').value}
+  }});
+};
+const act=(name,target)=>post('/api/action',target?{name,target}:{name});
+$('testAll').onclick=()=>act('test_all_motors');
+$('testFl').onclick=()=>act('test_motor','front_left');
+$('reset').onclick=()=>{ if(confirm('Restore defaults?')) act('reset_defaults'); };
+load().catch(err=>status(String(err)));
+</script>
+</body></html>)HTML";
+
+void handleSettingsGet() {
+  addSettingsHttpHeaders();
+  httpServer.send_P(200, "text/html; charset=utf-8", kSettingsHtml);
+}
+
+void handleApiSettingsGet() {
+  addSettingsHttpHeaders();
+  httpServer.send(200, "application/json", buildSettingsStateJson());
+}
+
+void handleApiSettingsPost() {
+  DynamicJsonDocument document(2048);
+  const DeserializationError err = deserializeJson(document, httpServer.arg("plain"));
+  if (err) {
+    httpServer.send(400, "text/plain", "Invalid JSON");
+    return;
+  }
+  JsonObject patch = document.as<JsonObject>();
+  if (document["settings"].is<JsonObject>()) {
+    patch = document["settings"].as<JsonObject>();
+  }
+  applySettingsPatch(patch);
+  saveSettings();
+  addSettingsHttpHeaders();
+  httpServer.send(200, "application/json", buildSettingsStateJson());
+}
+
+void handleApiPinsPost() {
+  if (diagnosticState.active) {
+    httpServer.send(409, "text/plain", "A motor diagnostic action is already running.");
+    return;
+  }
+  DynamicJsonDocument document(2048);
+  const DeserializationError err = deserializeJson(document, httpServer.arg("plain"));
+  if (err) {
+    httpServer.send(400, "text/plain", "Invalid JSON");
+    return;
+  }
+  String error;
+  const bool ok = applyPinPayload(
+    document["motors"].as<JsonObject>(),
+    document["servos"].as<JsonObject>(),
+    error);
+  if (!ok) {
+    httpServer.send(400, "text/plain", error);
+    return;
+  }
+  saveSettings();
+  addSettingsHttpHeaders();
+  httpServer.send(200, "application/json", buildSettingsStateJson());
+}
+
+void handleApiActionPost() {
+  DynamicJsonDocument document(512);
+  const DeserializationError err = deserializeJson(document, httpServer.arg("plain"));
+  if (err) {
+    httpServer.send(400, "text/plain", "Invalid JSON");
+    return;
+  }
+  const char* name = document["name"] | "";
+  const char* target = document["target"] | "";
+  if (strcmp(name, "reset_defaults") == 0) {
+    if (diagnosticState.active) {
+      httpServer.send(409, "text/plain", "A motor diagnostic action is already running.");
+      return;
+    }
+    String error;
+    const bool ok = resetDefaultsToHardware(error);
+    if (!ok) {
+      httpServer.send(400, "text/plain", error);
+      return;
+    }
+    addSettingsHttpHeaders();
+    httpServer.send(200, "application/json", buildSettingsStateJson());
+    return;
+  }
+  if (strcmp(name, "test_all_motors") == 0) {
+    String error;
+    if (!startMotorDiagnostic(kHttpDiagnosticClientId, true, 0, error)) {
+      httpServer.send(409, "text/plain", error);
+      return;
+    }
+    httpServer.send(200, "application/json", "{\"ok\":true,\"name\":\"test_all_motors\"}");
+    return;
+  }
+  if (strcmp(name, "test_motor") == 0) {
+    const int motorIndex = motorIndexForTarget(target);
+    if (motorIndex < 0) {
+      httpServer.send(400, "text/plain", "Unknown motor target");
+      return;
+    }
+    String error;
+    if (!startMotorDiagnostic(kHttpDiagnosticClientId, false, motorIndex, error)) {
+      httpServer.send(409, "text/plain", error);
+      return;
+    }
+    httpServer.send(200, "application/json", "{\"ok\":true,\"name\":\"test_motor\"}");
+    return;
+  }
+  httpServer.send(400, "text/plain", "Unknown action");
+}
+
+void setupHttpServer() {
+  httpServer.on("/settings", HTTP_HEAD, handleSettingsHead);
+  httpServer.on("/settings", HTTP_GET, handleSettingsGet);
+  httpServer.on("/api/settings", HTTP_GET, handleApiSettingsGet);
+  httpServer.on("/api/settings", HTTP_POST, handleApiSettingsPost);
+  httpServer.on("/api/pins", HTTP_POST, handleApiPinsPost);
+  httpServer.on("/api/action", HTTP_POST, handleApiActionPost);
+  httpServer.begin();
+}
+
 void setup() {
   Serial.begin(115200);
   delay(200);
@@ -1038,16 +1311,19 @@ void setup() {
 
   webSocket.begin();
   webSocket.onEvent(handleWebSocketEvent);
+  setupHttpServer();
 
   Serial.println();
   Serial.println("AzDeck Mecanum ESP32 WebSocket node");
   Serial.printf("SSID: %s\n", kApSsid);
   Serial.printf("Password: %s\n", kApPassword);
   Serial.printf("WebSocket URL: ws://%s:%u\n", WiFi.softAPIP().toString().c_str(), kWebSocketPort);
+  Serial.printf("Settings URL: http://%s/settings\n", WiFi.softAPIP().toString().c_str());
 }
 
 void loop() {
   webSocket.loop();
+  httpServer.handleClient();
   updateDrive();
   if (millis() - lastTelemetryMs >= kTelemetryIntervalMs) {
     lastTelemetryMs = millis();

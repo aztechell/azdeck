@@ -2,29 +2,40 @@
 
 [Русская версия](./README.md)
 
-This repository contains a firmware guide for connecting ESP32 and ESP8266 boards to the AzDeck app.
+This repository contains firmware guides and ESP examples for the
+[AzDeck](https://play.google.com/store/apps/details?id=com.aztechell.azdeck)
+Android app (JSON over WebSocket, BLE, Classic Bluetooth SPP, and Pybricks).
 
-The application source lives in the separate
-[`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code) repository.
+Related repositories:
+
+- App source: [`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code)
+- Arduino library: [`azdeck-lib`](https://github.com/aztechell/azdeck-lib)
+- Pybricks library: [`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks)
 
 ## Start Here
 
-1. Read the [protocol specification](./PROTOCOL.md) for transports, command
-   formats, telemetry, and the Mecanum Runtime extension.
+1. Read the [protocol specification](./PROTOCOL.md) for transports, JSON
+   commands, telemetry, and device settings.
 2. Upload the compact JSON reference
    [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal).
 3. Move to a specialized example only after basic communication works.
+4. Prefer [`azdeck-lib`](https://github.com/aztechell/azdeck-lib) when you want a
+   small Arduino API instead of copying a full sketch.
 
 ## Choose a Firmware
 
 | Firmware | Board | Connection | Purpose |
 |---|---|---|---|
 | [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal) | ESP32 | WebSocket | Minimal JSON example: controls, telemetry, ping/pong, and fail-safe |
-| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Full specialized example: four mecanum motors, two servos, and runtime settings |
+| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Full specialized example: four mecanum motors, two servos, and a firmware-hosted settings page |
 | [`esp32_cam_websocket_test`](./firmware/esp32_cam_websocket_test) | ESP32-CAM | WebSocket | Command, telemetry, and onboard flash LED test |
 | [`esp8266_websocket_test`](./firmware/esp8266_websocket_test) | ESP8266 | WebSocket | Simple command and telemetry test |
 | [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) | ESP32 | BLE | BLE command and telemetry notification test |
-| [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) | ESP32 | Bluetooth SPP | Classic Bluetooth text-packet test |
+| [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) | ESP32 | Bluetooth SPP | Classic Bluetooth JSON/line test |
+
+For LEGO hubs with Pybricks firmware, use
+[`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks) instead of
+these ESP sketches.
 
 Additional documentation:
 
@@ -47,7 +58,8 @@ Additional documentation:
 5. Select the board and serial port.
 6. Upload the sketch.
 
-`Preferences`, used by the mecanum firmware for persistent settings, is included with the ESP32 board package.
+`Preferences` and `WebServer`, used by the mecanum firmware, are included with
+the ESP32 board package.
 
 ## WebSocket
 
@@ -57,6 +69,7 @@ The WebSocket firmware uses these defaults:
 Wi-Fi:       AzDeck-Test
 Password:    azdeck123
 WebSocket:   ws://192.168.4.1:81
+Settings:    http://192.168.4.1/settings   (mecanum example)
 ```
 
 Connection procedure:
@@ -65,10 +78,14 @@ Connection procedure:
 2. Connect the Android device to the `AzDeck-Test` network.
 3. Select the `WebSocket` transport in the AzDeck profile.
 4. Enter `ws://192.168.4.1:81`.
-5. Select the `Plain Text` or `JSON` serializer.
-6. Connect to the controller.
+5. Connect to the controller.
 
-Board-specific wiring and upload instructions are provided in the README inside each firmware directory.
+AzDeck uses **JSON** command snapshots. Compatible sketches may still accept a
+simple `KEY:value` line for Serial debugging; that is not an app profile option.
+
+When the firmware serves `HEAD /settings` with `X-AzDeck-Settings: 1`, the app
+enables the Settings button and opens the page in Custom Tabs. See the
+[protocol](./PROTOCOL.md#7-device-settings-websocket).
 
 ## BLE
 
@@ -85,7 +102,6 @@ In the AzDeck profile:
 1. Select the `BLE` transport.
 2. Select the `AzDeck BLE` device.
 3. Select the Write and Notify GATT characteristics shown above.
-4. Use the `Plain Text` or `JSON` serializer.
 
 ## Classic Bluetooth / SPP
 
@@ -103,17 +119,24 @@ Connection procedure:
 2. Select the `SPP` transport in the AzDeck profile.
 3. Select the paired device.
 4. Keep the standard SPP UUID.
-5. Use the `Plain Text` or `JSON` serializer.
 
 The SPP firmware sends newline-delimited UTF-8 packets.
 
+## Pybricks
+
+AzDeck can talk to Pybricks hubs over BLE. Save a program that uses
+[`azdeck.py`](https://github.com/aztechell/azdeck-pybricks), stop Pybricks Code,
+then Connect from AzDeck so the hub program starts. Channel names in the app
+profile must match the Python program (`x1`, `y1`, `b1`, … by default).
+
 ## Protocol in One Minute
 
-The profile `outputKey` must match the key handled by firmware. Use JSON for new
-projects:
+Channel names in the profile must match the keys handled by firmware. They are
+case-sensitive. Default short names in new AzDeck layouts include `b1`, `x1` /
+`y1`, `u1`/`r1`/`d1`/`l1`, and `sp1`. Custom names are fine:
 
 ```json
-{"THROTTLE":0.75,"STEER":-0.25,"GRIP":1}
+{"x1":0.75,"y1":-0.25,"b1":1}
 ```
 
 The controller can return telemetry as a separate message:
@@ -123,8 +146,8 @@ The controller can return telemetry as a separate message:
 ```
 
 AzDeck sends WebSocket commands as binary frames. See the
-[protocol specification](./PROTOCOL.md) for framing, timing, Plain Text,
-ping/pong, and the complete mecanum settings schema.
+[protocol specification](./PROTOCOL.md) for framing, timing, ping/pong, and
+device settings.
 
 ## Safety
 

@@ -2,24 +2,32 @@
 
 [Русская версия](./PROTOCOL.ru.md)
 
-This document describes the protocol implemented by AzDeck 1.1.0. It is a
-description of the current wire behavior, not a new versioned protocol.
+This document describes the protocol implemented by AzDeck **1.5.x**. It is a
+description of the current wire behavior, not a separately versioned protocol
+number.
 
-Use JSON for new firmware. Plain Text remains useful for small controllers and
-manual debugging.
+The app sends **JSON** control snapshots. Firmware examples may also accept a
+simple `KEY:value` line for Serial debugging; that is not an AzDeck profile
+option.
+
+Supported app transports: **WebSocket**, **BLE**, **Classic Bluetooth SPP**, and
+**Pybricks** (BLE to a hub program). TCP and UDP are not used by current AzDeck.
 
 ## 1. Protocol layers
 
-AzDeck separates transport from payload serialization:
-
 1. A transport moves one UTF-8 payload between the app and the controller.
-2. A serializer represents the current control channels as JSON or Plain Text.
+2. The app serializes the current control channels as a flat JSON object.
 3. The controller may send telemetry back to the app.
-4. The ESP32 mecanum profile adds a WebSocket-only runtime-settings extension.
+4. WebSocket devices may expose a firmware-hosted settings page over HTTP
+   (section 7). Older mecanum sketches also speak a legacy WebSocket JSON
+   settings API (section 8); current AzDeck opens Custom Tabs instead.
 
-Control channel names are application-defined. The key configured as a rule's
-`outputKey` is the key seen by firmware. Runtime message names and fields are
-fixed and case-sensitive.
+Control channel names are application-defined and case-sensitive. The key
+configured on a control is the key seen by firmware. Runtime service field names
+are fixed and case-sensitive.
+
+Default short names in new AzDeck layouts: buttons `b1`…, D-Pad `u1`/`r1`/`d1`/
+`l1`, sticks `x1`/`y1`, slider `sp1`, servo buttons `s1-`/`s1+`, labels `v1`.
 
 ## 2. Encoding and message boundaries
 
@@ -28,10 +36,9 @@ All payloads documented here are UTF-8. Do not rely on a trailing zero byte.
 | Transport | App to controller | Controller to app | Boundary rule |
 |---|---|---|---|
 | WebSocket | One **binary** frame per payload | Text or binary frames are accepted | One frame is one message. Firmware must accept both `WStype_TEXT` and `WStype_BIN`. |
-| UDP | One datagram per payload | One datagram per payload | One datagram is one message. |
-| BLE | One write to the configured Write characteristic | One notification from the optional Notify characteristic | One write or notification is treated as one message. Keep payloads within the negotiated GATT size. |
+| BLE | One write to the configured Write characteristic | One notification from the optional Notify characteristic | One write or notification is one message. Keep payloads within the negotiated GATT size. |
 | Bluetooth SPP | UTF-8 payload followed by LF (`0x0A`) | Bytes buffered until LF; an optional preceding CR is removed | One line is one message. |
-| TCP | Raw socket write, no delimiter | Every socket data chunk is currently parsed as a message | TCP is a stream and does not preserve writes. Current AzDeck has no TCP reassembly/framing layer; prefer WebSocket, UDP, BLE, or SPP when reliable message boundaries matter. |
+| Pybricks | Chunked stdin over the Pybricks BLE Command/Event service | stdout lines from the hub program | See [`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks). |
 
 ### WebSocket callback
 
@@ -65,12 +72,12 @@ There is no acknowledgement for ordinary control snapshots. Safety-critical
 firmware should stop motion if no control packet is received for roughly
 300-500 ms. The mecanum reference firmware uses 350 ms.
 
-### JSON (recommended)
+### JSON
 
 A JSON control message is one flat object. It has no `type` field:
 
 ```json
-{"THROTTLE":0.5,"STEER":-0.2,"GRIP":1}
+{"x1":0.5,"y1":-0.2,"b1":1}
 ```
 
 Keys are configured in the profile. Values produced by current controls are
@@ -81,25 +88,22 @@ Example parser:
 
 ```cpp
 JsonObject values = document.as<JsonObject>();
-if (values["THROTTLE"].is<float>()) {
-  throttle = constrain(values["THROTTLE"].as<float>(), -1.0f, 1.0f);
+if (values["x1"].is<float>()) {
+  x1 = constrain(values["x1"].as<float>(), -1.0f, 1.0f);
 }
 ```
 
-### Plain Text (compatibility)
+Objects that contain a `"type"` field are not ordinary control snapshots; ignore
+them in the drive parser (or handle known service types).
 
-AzDeck emits space-separated `KEY:value` tokens in profile rule order:
+### Firmware convenience (not an app option)
 
-```text
-THROTTLE:0.5 STEER:-0.2 GRIP:1
-```
-
-The included firmware examples additionally accept `=`, semicolons, and commas,
-but those separators are conveniences rather than required app output.
+Some ESP examples also accept space-separated `KEY:value` tokens for Serial
+tests. Current AzDeck does not emit that format.
 
 ## 4. Telemetry: controller to app
 
-JSON telemetry is recommended:
+JSON telemetry:
 
 ```json
 {"type":"telemetry","battery":87,"speed":42,"ready":true}
@@ -109,16 +113,7 @@ When `type` is `telemetry`, AzDeck removes that field and exposes the remaining
 values to the runtime/debug UI. A JSON object without `type` is also accepted.
 Fields may contain numbers, strings, booleans, arrays, or nested objects.
 
-Plain Text telemetry is accepted for simple targets:
-
-```text
-battery:87 speed:42 status:ready
-```
-
-AzDeck splits Plain Text on whitespace or semicolons and accepts `:` or `=`.
-Malformed tokens are ignored. Send exactly one telemetry object per transport
-message boundary from section 2.
-
+Send exactly one telemetry object per transport message boundary from section 2.
 Telemetry is asynchronous; it is not an acknowledgement of a control snapshot.
 A 250-1000 ms interval is usually sufficient. Avoid flooding BLE or serial links.
 
@@ -140,89 +135,94 @@ The probe is optional. Ignoring it does not disconnect the controller; the app
 simply cannot display latency. Ping/pong messages are not JSON and must not be
 passed to the control parser.
 
-## 6. Mecanum Runtime extension
+## 6. Pybricks
 
-This extension is used only when the profile is **Mecanum Car + WebSocket**.
-All messages are JSON objects with a case-sensitive `type`. Each response must
-be sent as a separate WebSocket frame.
+Pybricks hubs use the AzDeck **Pybricks** transport (BLE GATT only). The hub
+runs a saved MicroPython program that speaks stdin/stdout JSON via
+[`azdeck.py`](https://github.com/aztechell/azdeck-pybricks). AzDeck starts that
+program on Connect. Channel names must match the Python side.
 
-### Read settings
+## 7. Device settings (WebSocket)
 
-Request:
+Current AzDeck opens robot settings in Android Custom Tabs. The runtime Settings
+button stays disabled for BLE, SPP, and Pybricks. For WebSocket it is enabled
+only after the connected device confirms a settings page.
+
+### Fixed address
+
+The endpoint is always `/settings` on the WebSocket host's standard HTTP(S)
+port:
+
+| Control endpoint | Settings endpoint |
+|---|---|
+| `ws://192.168.4.1:81` | `http://192.168.4.1/settings` |
+| `ws://robot.local:8080/control` | `http://robot.local/settings` |
+| `wss://robot.example:8443/ws` | `https://robot.example/settings` |
+
+WebSocket ports, paths, credentials, query parameters, and fragments are not
+copied. HTTP uses port 80; HTTPS uses 443.
+
+### Discovery
+
+After each successful WebSocket connection, AzDeck sends **one** HTTP
+`HEAD /settings` request (about 2 seconds timeout). Firmware with web settings
+must respond:
+
+```http
+HTTP/1.1 200 OK
+X-AzDeck-Settings: 1
+Content-Type: text/html; charset=utf-8
+Cache-Control: no-store
+```
+
+The HEAD response has no body. Only status 200 with marker `1` enables the
+button. `GET /settings` must serve the HTML page and include the same marker.
+Firmware without this feature can return 404.
+
+The page owns fields, validation, persistence, and actions. Bundle assets on the
+device. On opening Settings, AzDeck sends the profile's initial channel values
+and pauses control packets; on return it resumes from those values. Keep a
+firmware command watchdog.
+
+Reference implementation:
+[`firmware/esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket)
+(`WebServer` on port 80 next to WebSockets on 81). A smaller pattern lives in
+[`azdeck-lib` Settings_Minimal](https://github.com/aztechell/azdeck-lib).
+
+## 8. Legacy Mecanum WebSocket settings API
+
+**Deprecated for the app UI.** Current AzDeck does not open an in-app settings
+sheet; it uses section 7. The mecanum example still accepts these WebSocket JSON
+messages for older clients and tools.
+
+Used only with a **Mecanum Car + WebSocket** style profile. Each response is a
+separate WebSocket frame.
+
+### Read / patch settings
 
 ```json
 {"type":"settings_get"}
+{"type":"settings_patch","settings":{"maxSpeed":70,"invertX":false}}
 ```
 
-Response shape, required within 2 seconds (abbreviated here):
+Reply with a complete `settings_state` within 2 seconds:
 
 ```json
 {"type":"settings_state","settings":{"motorsEnabled":true}}
 ```
 
-The actual `settings_state.settings` must contain the complete settings object,
-not only the abbreviated field shown above or the changed values.
-
-### Patch settings
-
-Request:
+### Apply pins / actions
 
 ```json
-{"type":"settings_patch","settings":{"maxSpeed":70,"invertX":false}}
-```
-
-`settings` is a deep partial object. Apply recognized fields, clamp them to the
-ranges below, persist them, and return a complete `settings_state` within 2
-seconds. No separate `action_result` is expected.
-
-### Apply hardware pins
-
-Request:
-
-```json
-{
-  "type":"pins_apply",
-  "motors":{"frontLeft":{"pinA":19,"pinB":21}},
-  "servos":{"servo1":{"pin":4}}
-}
-```
-
-Reply first with:
-
-```json
-{"type":"action_result","name":"pins_apply","ok":true}
-```
-
-On success, send a complete `settings_state` as a second frame. On failure send
-only an error result:
-
-```json
-{"type":"action_result","name":"pins_apply","ok":false,"error":"Pins must be unique."}
-```
-
-The reference firmware accepts only GPIO `4, 13, 14, 16, 17, 18, 19, 21, 22,
-23, 25, 26, 27, 32, 33`, requires every assigned pin to be unique, and refuses
-pin changes while a motor diagnostic is active.
-
-### Actions
-
-```json
+{"type":"pins_apply","motors":{"frontLeft":{"pinA":19,"pinB":21}},"servos":{"servo1":{"pin":4}}}
 {"type":"action","name":"test_all_motors"}
 {"type":"action","name":"test_motor","target":"front_left"}
 {"type":"action","name":"reset_defaults"}
 ```
 
-Valid motor targets are `front_left`, `front_right`, `rear_left`, and
-`rear_right`. The final response is:
-
-```json
-{"type":"action_result","name":"test_motor","target":"front_left","ok":true}
-```
-
-If `ok` is false, include a human-readable `error`. `test_motor` must finish
-within 3 seconds, `test_all_motors` within 6 seconds, and other actions within 2
-seconds. After `reset_defaults`, send `action_result` and then a complete
-`settings_state`.
+Reply with `action_result`, and on success usually a full `settings_state`.
+Allowed GPIO in the reference firmware: `4, 13, 14, 16, 17, 18, 19, 21, 22, 23,
+25, 26, 27, 32, 33`. Pins must be unique.
 
 ### Settings schema and defaults
 
@@ -255,19 +255,7 @@ Default hardware mapping:
 | `servo1` | `pin: 4` |
 | `servo2` | `pin: 22` |
 
-### Runtime response shapes
-
-```json
-{"type":"settings_state","settings":{}}
-{"type":"action_result","name":"test_all_motors","ok":true}
-{"type":"action_result","name":"test_motor","target":"front_left","ok":false,"error":"..."}
-{"type":"telemetry","status":"ready","moveX":0.0,"uptimeMs":12345}
-```
-
-Controllers should ignore unknown incoming service `type` values. AzDeck treats
-an unknown response object as generic telemetry and exposes it in the debug UI.
-
-## 7. Controller checklist
+## 9. Controller checklist
 
 - Parse by explicit byte length and validate UTF-8/JSON before using values.
 - Accept binary and text WebSocket frames.
@@ -275,8 +263,11 @@ an unknown response object as generic telemetry and exposes it in the debug UI.
 - Ignore unknown control keys and service message types.
 - Keep network callbacks non-blocking; run actuators and telemetry from `loop()`.
 - Stop motors on command timeout, disconnect, parser failure, and boot.
+- For WebSocket settings, implement `HEAD`/`GET /settings` with
+  `X-AzDeck-Settings: 1`.
 - Test with motors unpowered first and provide a physical emergency stop for
   hazardous hardware.
 
 For a compact implementation, see
-[`firmware/esp32_websocket_minimal`](./firmware/esp32_websocket_minimal).
+[`firmware/esp32_websocket_minimal`](./firmware/esp32_websocket_minimal) or
+[`azdeck-lib`](https://github.com/aztechell/azdeck-lib).

@@ -2,29 +2,39 @@
 
 [English version](./README.en.md)
 
-В этом репозитории опубликовано руководство по прошивкам для подключения плат ESP32 и ESP8266 к приложению AzDeck.
+В этом репозитории — руководства и примеры прошивок для приложения
+[AzDeck](https://play.google.com/store/apps/details?id=com.aztechell.azdeck)
+(JSON по WebSocket, BLE, Classic Bluetooth SPP и Pybricks).
 
-Исходный код приложения находится в отдельном репозитории
-[`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code).
+Связанные репозитории:
+
+- Исходники приложения: [`azdeck-Source-Code`](https://github.com/aztechell/azdeck-Source-Code)
+- Библиотека Arduino: [`azdeck-lib`](https://github.com/aztechell/azdeck-lib)
+- Библиотека Pybricks: [`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks)
 
 ## С чего начать
 
-1. Прочитайте [спецификацию протокола](./PROTOCOL.ru.md): там описаны
-   транспорты, форматы команд, телеметрия и расширение Mecanum Runtime.
+1. Прочитайте [спецификацию протокола](./PROTOCOL.ru.md): транспорты, JSON-команды,
+   телеметрия и настройки устройства.
 2. Загрузите короткий JSON-пример
    [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal).
 3. Переходите к специализированным примерам только после проверки связи.
+4. Для компактного Arduino API удобнее
+   [`azdeck-lib`](https://github.com/aztechell/azdeck-lib), чем копировать большой скетч.
 
 ## Выбор прошивки
 
 | Прошивка | Плата | Связь | Назначение |
 |---|---|---|---|
 | [`esp32_websocket_minimal`](./firmware/esp32_websocket_minimal) | ESP32 | WebSocket | Минимальный JSON-пример: команды, telemetry, ping/pong и fail-safe |
-| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Полный специализированный пример: четыре mecanum-мотора, два сервопривода и runtime-настройки |
+| [`esp32_mecanum_websocket`](./firmware/esp32_mecanum_websocket) | ESP32 | WebSocket | Полный пример: четыре mecanum-мотора, два серво и страница настроек на плате |
 | [`esp32_cam_websocket_test`](./firmware/esp32_cam_websocket_test) | ESP32-CAM | WebSocket | Проверка команд, телеметрии и встроенной вспышки |
 | [`esp8266_websocket_test`](./firmware/esp8266_websocket_test) | ESP8266 | WebSocket | Простой тест команд и телеметрии |
 | [`esp32_ble_azdeck_test`](./firmware/esp32_ble_azdeck_test) | ESP32 | BLE | Проверка BLE-команд и уведомлений с телеметрией |
-| [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) | ESP32 | Bluetooth SPP | Проверка Classic Bluetooth с текстовыми пакетами |
+| [`esp32_classic_bt_test`](./firmware/esp32_classic_bt_test) | ESP32 | Bluetooth SPP | Проверка Classic Bluetooth с JSON/строками |
+
+Для хабов LEGO с прошивкой Pybricks используйте
+[`azdeck-pybricks`](https://github.com/aztechell/azdeck-pybricks), а не эти ESP-скетчи.
 
 Дополнительная документация:
 
@@ -47,7 +57,7 @@
 5. Выберите плату и последовательный порт.
 6. Загрузите скетч.
 
-Библиотека `Preferences`, используемая mecanum-прошивкой для хранения настроек, входит в пакет ESP32.
+`Preferences` и `WebServer`, используемые mecanum-прошивкой, входят в пакет ESP32.
 
 ## WebSocket
 
@@ -57,6 +67,7 @@ WebSocket-прошивки по умолчанию создают точку д�
 Wi-Fi:       AzDeck-Test
 Пароль:      azdeck123
 WebSocket:   ws://192.168.4.1:81
+Настройки:   http://192.168.4.1/settings   (пример mecanum)
 ```
 
 Порядок подключения:
@@ -65,10 +76,14 @@ WebSocket:   ws://192.168.4.1:81
 2. Подключите Android-устройство к сети `AzDeck-Test`.
 3. В профиле AzDeck выберите транспорт `WebSocket`.
 4. Укажите адрес `ws://192.168.4.1:81`.
-5. Выберите сериализатор `Plain Text` или `JSON`.
-6. Подключитесь к контроллеру.
+5. Подключитесь к контроллеру.
 
-Инструкции по подключению и загрузке конкретной платы находятся в README внутри каталога соответствующей прошивки.
+AzDeck отправляет снимки каналов в **JSON**. Совместимые скетчи могут понимать
+простые строки `KEY:value` для отладки через Serial — это не опция профиля в приложении.
+
+Если прошивка отвечает на `HEAD /settings` с заголовком `X-AzDeck-Settings: 1`,
+приложение включает кнопку Settings и открывает страницу в Custom Tabs. См.
+[протокол](./PROTOCOL.ru.md#7-настройки-устройства-websocket).
 
 ## BLE
 
@@ -85,7 +100,6 @@ Notify:  6E400003-B5A3-F393-E0A9-E50E24DCCA9E
 1. Выберите транспорт `BLE`.
 2. Выберите устройство `AzDeck BLE`.
 3. Укажите приведённые выше GATT-характеристики Write и Notify.
-4. Используйте сериализатор `Plain Text` или `JSON`.
 
 ## Classic Bluetooth / SPP
 
@@ -103,17 +117,24 @@ Notify:  6E400003-B5A3-F393-E0A9-E50E24DCCA9E
 2. В профиле AzDeck выберите транспорт `SPP`.
 3. Выберите сопряжённое устройство.
 4. Оставьте стандартный SPP UUID.
-5. Используйте сериализатор `Plain Text` или `JSON`.
 
 SPP-прошивка передаёт пакеты UTF-8, разделённые переводом строки.
 
+## Pybricks
+
+AzDeck подключается к хабам Pybricks по BLE. Сохраните программу с
+[`azdeck.py`](https://github.com/aztechell/azdeck-pybricks), остановите Pybricks Code,
+затем нажмите «Подключить» в AzDeck — программа на хабе запустится. Имена каналов
+в профиле должны совпадать с Python (`x1`, `y1`, `b1`… по умолчанию).
+
 ## Кратко о протоколе
 
-Название `outputKey` в профиле должно совпадать с ключом в прошивке. Для новых
-проектов используйте JSON:
+Имена каналов в профиле должны совпадать с ключами в прошивке. Они чувствительны
+к регистру. Короткие имена по умолчанию в новых макетах AzDeck: `b1`, `x1`/`y1`,
+`u1`/`r1`/`d1`/`l1`, `sp1`. Свои имена тоже допустимы:
 
 ```json
-{"THROTTLE":0.75,"STEER":-0.25,"GRIP":1}
+{"x1":0.75,"y1":-0.25,"b1":1}
 ```
 
 Контроллер может вернуть telemetry отдельным сообщением:
@@ -123,7 +144,7 @@ SPP-прошивка передаёт пакеты UTF-8, разделённые
 ```
 
 WebSocket-команды AzDeck приходят как binary frames. Полные правила framing,
-тайминги, Plain Text, ping/pong и схемы настроек mecanum находятся в
+тайминги, ping/pong и настройки устройства — в
 [спецификации протокола](./PROTOCOL.ru.md).
 
 ## Безопасность

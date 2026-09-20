@@ -6,8 +6,9 @@ Minimal ESP32 Classic Bluetooth / SPP target for AzDeck Android testing.
 
 - advertises as `AzDeck Classic`
 - uses the standard SPP / RFCOMM service UUID
-- accepts AzDeck plain-text or JSON command packets
+- accepts AzDeck JSON command packets
 - sends JSON telemetry back as newline-delimited UTF-8 packets every `250 ms`
+- also accepts simple `KEY:value` lines for debugging (not an app profile option)
 
 ## App Setup
 
@@ -15,7 +16,6 @@ Minimal ESP32 Classic Bluetooth / SPP target for AzDeck Android testing.
 2. In AzDeck, set the profile transport to `SPP`.
 3. Use `Pick Bluetooth Device` and select the paired device.
 4. Keep the service UUID as `00001101-0000-1000-8000-00805F9B34FB`.
-5. Use `Plain Text` or `JSON` serializer.
 
 ## Notes
 
